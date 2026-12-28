@@ -1,4 +1,4 @@
-import json, statistics, datetime, time, re, urllib.request, urllib.parse
+import csv, os, json, statistics, datetime, time, re, urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 import yfinance as yf
@@ -134,22 +134,56 @@ def check(sym):
              quarters=table(q, 6), years=table(inc, 4), news=news(info.get("longName") or sym))
     return r
 
+BATCH = 300  # other stocks analysed per run, besides the list above
+
+def all_symbols():
+    """Every NSE equity. Keeps the last saved symbols.csv if NSE blocks the download."""
+    try:
+        req = urllib.request.Request("https://archives.nseindia.com/content/equities/EQUITY_L.csv", headers={"User-Agent": "Mozilla/5.0"})
+        text = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+        if text.startswith("SYMBOL"): open("symbols.csv", "w").write(text)
+    except Exception as e:
+        print("NSE list failed:", e)
+    try:
+        return {r["SYMBOL"].strip(): r["NAME OF COMPANY"].strip() for r in csv.DictReader(open("symbols.csv"))}
+    except FileNotFoundError:
+        print("No symbols.csv, so only the starting list is covered")
+        return {}
+
 if __name__ == "__main__":
-    out = []
-    for s in STOCKS:
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+    today = now.date().isoformat()
+    try:
+        old = {r["symbol"]: r for r in json.load(open("data.json"))["stocks"]}
+    except (FileNotFoundError, ValueError, KeyError):
+        old = {}
+    names = all_symbols()
+    for s in STOCKS: names.setdefault(s, s)
+    index = {s: old.get(s, {"symbol": s, "name": n, "score": None, "verdict": "Not analysed yet"}) for s, n in names.items()}
+    others = sorted((s for s in names if s not in STOCKS), key=lambda s: index[s].get("tried", ""))
+    os.makedirs("stocks", exist_ok=True)
+    start, done, fails = time.time(), 0, 0
+    for s in STOCKS + others[:BATCH]:
+        if fails >= 25 or time.time() - start > 4.5 * 3600: break
+        index[s]["tried"] = today
         try:
             r = check(s)
-            if r: out.append(r)
+            fails = 0
+            if not r: continue  # less than 200 days of prices
+            verify.run([r])
+            r["asof"], r["tried"] = today, today
+            peers = [x for x in index.values() if x.get("sector") == r["sector"] and x["symbol"] != s]
+            med = lambda k: (lambda v: round(statistics.median(v), 1) if v else None)([x[k] for x in peers if x.get(k) is not None])
+            r["peers"] = {"names": [x["symbol"] for x in peers[:15]], "pe": med("pe"), "roe": med("roe")}
+            json.dump(r, open(f"stocks/{s}.json", "w"), allow_nan=False, default=str)
+            index[s] = {k: r.get(k) for k in ("symbol", "name", "price", "score", "verdict", "sector", "pe", "roe", "asof", "tried")}
+            index[s]["check"] = {"status": r["check"]["status"]}
+            done += 1
         except Exception as e:
+            fails += 1
             print(s, "failed:", e)
         time.sleep(1)
-    if len(out) < len(STOCKS) / 2:
-        raise SystemExit("Too many failures; keeping the old data")
-    out.sort(key=lambda r: -r["score"])
-    for r in out:
-        peers = [x for x in out if x["sector"] == r["sector"] and x is not r]
-        med = lambda k: (lambda v: round(statistics.median(v), 1) if v else None)([x[k] for x in peers if x[k] is not None])
-        r["peers"] = {"names": [x["symbol"] for x in peers], "pe": med("pe"), "roe": med("roe")}
-    verify.run(out)
-    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+    if not done: raise SystemExit("Nothing could be fetched; keeping the old data")
+    out = sorted(index.values(), key=lambda r: -(r["score"] if r["score"] is not None else -1))
     json.dump({"updated": now.strftime("%d %b %Y, %H:%M IST"), "stocks": out}, open("data.json", "w"), allow_nan=False, default=str)
+    print("Analysed", done, "of", len(names))

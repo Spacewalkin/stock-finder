@@ -17,13 +17,13 @@ a{color:inherit}.card{display:flex;gap:12px;align-items:center;text-decoration:n
 </style></head><body>
 <div id="stock"></div><div id="home"><h1>Stock Finder</h1><p id="when">Loading data</p>
 <div class="bar"><input id="q" placeholder="Search a stock" aria-label="Search a stock">
-<select id="v" aria-label="Filter"><option value="">All</option><option>Buy zone</option><option>Wait for a dip</option><option>Watch</option><option>Avoid for now</option><option>Not enough data</option></select></div>
+<select id="v" aria-label="Filter"><option value="">All</option><option>Buy zone</option><option>Wait for a dip</option><option>Watch</option><option>Avoid for now</option><option>Not enough data</option><option>Not analysed yet</option></select></div>
 <div id="list"></div>
 <p>Scores come from fixed rules on free Yahoo Finance data, which can be wrong or old. Check the company’s exchange filings before buying. This is not a guarantee of returns.</p></div>
 <script>
 let all=[];const $=id=>document.getElementById(id);
 const f=(v,u='')=>v==null?'No data':v.toLocaleString('en-IN',{maximumFractionDigits:2})+u;
-const colour={'Buy zone':'good','Wait for a dip':'warn','Watch':'warn','Avoid for now':'bad','Not enough data':'dim'};
+const colour={'Buy zone':'good','Wait for a dip':'warn','Watch':'warn','Avoid for now':'bad','Not enough data':'dim','Not analysed yet':'dim'};
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const rows=a=>'<dl>'+a.map(x=>`<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('')+'</dl>';
 const box=(t,h,open)=>`<details ${open?'open':''}><summary><b>${t}</b></summary>${h}</details>`;
@@ -43,11 +43,15 @@ box('Price trend',rows([['1-year high','₹'+f(s.high)],['1-year low','₹'+f(s.
 box('Ownership and governance',rows([['Held by insiders',f(s.insiders,'%')],['Held by institutions',f(s.institutions,'%')]])+'<p>Pledging, auditor remarks and related-party deals are not checked. Read the annual report.</p>')+
 box('Orders and deals',feed(s.news&&s.news.filter(n=>n.deal)))+box('News, last 90 days',feed(s.news)+'<p>Positive or negative is guessed from headline words and can be wrong.</p>')+
 `<p><a href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(s.symbol)}" target="_blank" rel="noopener">Check filings on NSE</a></p>`}
+async function open_(s){const h=location.hash;let d=null;
+if(s.asof){$('stock').innerHTML='<p>Loading</p>';try{d=await(await fetch('stocks/'+encodeURIComponent(s.symbol)+'.json?'+Date.now())).json()}catch(e){}}
+if(location.hash!==h)return;
+$('stock').innerHTML=d?`<p>Analysed on ${esc(d.asof)}</p>`+stock(d):`<p><a href="#">Back to all stocks</a></p><h1>${esc(s.symbol)}</h1><p>${esc(s.name)}<br>No analysis yet. It will be covered in a coming daily run.</p><p><a class="card" href="https://claude.ai/artifact/Xqgqaza28xEyzg2chVDqLB#${encodeURIComponent(s.symbol.replace(/&/g,'-and-'))}" target="_blank" rel="noopener"><b>Analyse it now with a deep dive</b></a></p>`}
 function draw(){const s=all.find(x=>x.symbol===decodeURIComponent(location.hash.slice(1)));
-$('home').hidden=!!s;$('stock').innerHTML=s?stock(s):'';if(s)return;
+$('home').hidden=!!s;if(s){open_(s);return}$('stock').innerHTML='';
 const q=$('q').value.toLowerCase(),v=$('v').value;
 const r=all.filter(s=>(s.symbol+s.name).toLowerCase().includes(q)&&(!v||s.verdict===v));
-$('list').innerHTML=r.map(s=>`<a class="card" href="#${encodeURIComponent(s.symbol)}"><span class="s">${s.score}</span><span class="n">${esc(s.symbol)}<small>₹${f(s.price)}, ${esc(s.check?s.check.status:'Not fully checked')}</small></span><b style="color:var(--${colour[s.verdict]})">${s.verdict}</b></a>`).join('')||'<p>No stocks match.</p>'}
+$('list').innerHTML=r.slice(0,100).map(s=>`<a class="card" href="#${encodeURIComponent(s.symbol)}"><span class="s">${s.score??''}</span><span class="n">${esc(s.symbol)}<small>${s.asof?'₹'+f(s.price)+', '+esc(s.check.status)+', '+s.asof:esc(s.name)}</small></span><b style="color:var(--${colour[s.verdict]})">${s.verdict}</b></a>`).join('')||'<p>No stocks match.</p>'}
 window.onhashchange=()=>{draw();scrollTo(0,0)};
 fetch('data.json?'+Date.now()).then(r=>r.json()).then(d=>{all=d.stocks;$('when').textContent='Updated '+d.updated;draw()}).catch(()=>$('when').textContent='No data yet. Run “Update stock data” in the Actions tab of your repository, then reload in a few minutes.');
 $('q').oninput=$('v').onchange=draw;
