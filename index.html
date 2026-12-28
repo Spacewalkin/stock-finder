@@ -51,7 +51,7 @@ function draw(){const s=all.find(x=>x.symbol===decodeURIComponent(location.hash.
 $('home').hidden=!!s;if(s){open_(s);return}$('stock').innerHTML='';
 const q=$('q').value.toLowerCase(),v=$('v').value;
 const r=all.filter(s=>(s.symbol+s.name).toLowerCase().includes(q)&&(!v||s.verdict===v));
-$('list').innerHTML=r.slice(0,100).map(s=>`<a class="card" href="#${encodeURIComponent(s.symbol)}"><span class="s">${s.score??''}</span><span class="n">${esc(s.symbol)}<small>${s.asof?'₹'+f(s.price)+', '+esc(s.check.status)+', '+s.asof:esc(s.name)}</small></span><b style="color:var(--${colour[s.verdict]})">${s.verdict}</b></a>`).join('')||'<p>No stocks match.</p>'}
+$('list').innerHTML=r.slice(0,100).map(s=>`<a class="card" href="#${encodeURIComponent(s.symbol)}"><span class="s">${s.score??''}</span><span class="n">${esc(s.symbol)}<small>${s.asof?'₹'+f(s.price)+', '+esc(s.check.status)+', '+s.asof:esc(s.name)}</small></span><b style="color:var(--${colour[s.verdict]})">${s.verdict}</b></a>`).join('')||(q?`<p>${esc($('q').value)} isn’t in the app’s list yet.</p><a class="card" href="https://claude.ai/artifact/Xqgqaza28xEyzg2chVDqLB#${encodeURIComponent($('q').value.trim().replace(/&/g,'-and-').replace(/ +/g,'-'))}" target="_blank" rel="noopener"><b>Analyse it with a deep dive</b></a>`:'<p>No stocks match.</p>')}
 window.onhashchange=()=>{draw();scrollTo(0,0)};
 fetch('data.json?'+Date.now()).then(r=>r.json()).then(d=>{all=d.stocks;$('when').textContent='Updated '+d.updated;draw()}).catch(()=>$('when').textContent='No data yet. Run “Update stock data” in the Actions tab of your repository, then reload in a few minutes.');
 $('q').oninput=$('v').onchange=draw;
