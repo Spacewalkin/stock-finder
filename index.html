@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock Finder</title><link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f4;--card:#fff;--ink:#14231f;--dim:#586b65;--line:#d5e0db;--good:#0b7a53;--warn:#96610a;--bad:#b3372f}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a17;--card:#152521;--ink:#e6efeb;--dim:#9db2ab;--line:#29403a;--good:#4cc79a;--warn:#e2ad4f;--bad:#ef8279}}
+body{margin:0 auto;max-width:640px;padding:20px 14px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+h1{font:600 28px Georgia,serif;margin:0}p{color:var(--dim);margin:4px 0 14px}
+input,select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.bar{display:flex;gap:8px;margin-bottom:12px}input{flex:1;min-width:0}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:12px}
+summary{display:flex;gap:12px;align-items:center;cursor:pointer;list-style:none}
+.s{font:600 26px Georgia,serif;width:42px}.n{flex:1;font-weight:600}.n small{display:block;font-weight:400;color:var(--dim)}
+dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:12px 0 0;border-top:1px solid var(--line);padding-top:10px}dd{margin:0;text-align:right}
+</style></head><body>
+<h1>Stock Finder</h1><p id="when">Loading data</p>
+<div class="bar"><input id="q" placeholder="Search a stock" aria-label="Search a stock">
+<select id="v" aria-label="Filter"><option value="">All</option><option>Buy zone</option><option>Wait for a dip</option><option>Watch</option><option>Avoid for now</option><option>Not enough data</option></select></div>
+<div id="list"></div>
+<p>Scores come from fixed rules on free Yahoo Finance data, which can be wrong or old. Check the company’s exchange filings before buying. This is not a guarantee of returns.</p>
+<script>
+let all=[];const $=id=>document.getElementById(id);
+const f=(v,u='')=>v==null?'No data':v.toLocaleString('en-IN',{maximumFractionDigits:2})+u;
+const colour={'Buy zone':'good','Wait for a dip':'warn','Watch':'warn','Avoid for now':'bad','Not enough data':'dim'};
+function draw(){const q=$('q').value.toLowerCase(),v=$('v').value;
+const r=all.filter(s=>(s.symbol+s.name).toLowerCase().includes(q)&&(!v||s.verdict===v));
+$('list').innerHTML=r.map(s=>`<details><summary><span class="s">${s.score}</span><span class="n">${s.symbol}<small>₹${f(s.price)}</small></span><b style="color:var(--${colour[s.verdict]})">${s.verdict}</b></summary><dl>
+${[['Yearly sales growth',f(s.sales,'%')],['Yearly profit growth',f(s.profit,'%')],['Quarterly profit, year on year',f(s.qprofit,'%')],['Latest quarter ended',s.period||'No data'],['Return on equity',f(s.roe,'%')],['Debt to equity',f(s.debt)],['Operating cash flow ÷ profit',f(s.cash)],['P/E',f(s.pe)],['50-day average','₹'+f(s.d50)],['200-day average','₹'+f(s.d200)]].map(x=>`<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('')}</dl></details>`).join('')||'<p>No stocks match.</p>'}
+fetch('data.json?'+Date.now()).then(r=>r.json()).then(d=>{all=d.stocks;$('when').textContent='Updated '+d.updated;draw()}).catch(()=>$('when').textContent='No data yet. Run “Update stock data” in the Actions tab of your repository, then reload in a few minutes.');
+$('q').oninput=$('v').onchange=draw;
+</script></body></html>
